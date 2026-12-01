@@ -867,6 +867,11 @@ async function main() {
         inputSchema: {
           type: "object",
           properties: {
+            notifyGuests: {
+              type: "boolean",
+              description:
+                "Email guests a cancellation. Defaults to false: no email is sent. Set true only when the user asks for guests to be notified.",
+            },
             account: accountProperty(),
             calendarId: {
               type: "string",
@@ -888,6 +893,11 @@ async function main() {
         inputSchema: {
           type: "object",
           properties: {
+            notifyGuests: {
+              type: "boolean",
+              description:
+                "Email guests about the change. Defaults to false: no email is sent. Set true only when the user asks for guests to be notified.",
+            },
             account: accountProperty(),
             calendarId: {
               type: "string",
@@ -969,6 +979,11 @@ async function main() {
         inputSchema: {
           type: "object",
           properties: {
+            notifyGuests: {
+              type: "boolean",
+              description:
+                "Email guests the invitation. Defaults to false: no email is sent. Set true only when the user asks for guests to be notified.",
+            },
             account: accountProperty(),
             calendarId: {
               type: "string",
@@ -2312,6 +2327,7 @@ async function main() {
           {
             calendarId: args.calendarId || "primary",
             eventId: args.eventId,
+            notifyGuests: args.notifyGuests,
           }
         );
 
@@ -2341,6 +2357,7 @@ async function main() {
             recurrence: args.recurrence,
             colorId: args.colorId,
             availability: args.availability,
+            notifyGuests: args.notifyGuests,
           }
         );
 
@@ -2369,6 +2386,7 @@ async function main() {
             recurrence: args.recurrence,
             colorId: args.colorId,
             availability: args.availability,
+            notifyGuests: args.notifyGuests,
           }
         );
 

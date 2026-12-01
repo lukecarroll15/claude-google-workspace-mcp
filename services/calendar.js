@@ -97,6 +97,12 @@ async function searchEvents(
   }));
 }
 
+// The API emails nobody unless sendUpdates is set. Guests are only emailed
+// when the caller asks, so Claude never sends an invite by accident.
+function sendUpdates(notifyGuests) {
+  return notifyGuests === true ? "all" : "none";
+}
+
 async function createEvent(
   auth,
   {
@@ -111,9 +117,11 @@ async function createEvent(
     recurrence,
     colorId,
     availability,
-  }
+    notifyGuests,
+  },
+  deps = {}
 ) {
-  const calendar = getCalendar(auth);
+  const calendar = deps.calendar || getCalendar(auth);
 
   // Google's web UI defaults all-day events to free and timed events to
   // busy, but the API defaults everything to busy. Match the UI when the
@@ -142,6 +150,7 @@ async function createEvent(
 
   const response = await calendar.events.insert({
     calendarId,
+    sendUpdates: sendUpdates(notifyGuests),
     requestBody: event,
   });
 
@@ -189,9 +198,11 @@ async function updateEvent(
     recurrence,
     colorId,
     availability,
-  }
+    notifyGuests,
+  },
+  deps = {}
 ) {
-  const calendar = getCalendar(auth);
+  const calendar = deps.calendar || getCalendar(auth);
 
   const event = {};
 
@@ -228,6 +239,7 @@ async function updateEvent(
   const response = await calendar.events.patch({
     calendarId,
     eventId,
+    sendUpdates: sendUpdates(notifyGuests),
     requestBody: event,
   });
 
@@ -262,13 +274,15 @@ async function updateEvent(
 
 async function deleteEvent(
   auth,
-  { calendarId = "primary", eventId }
+  { calendarId = "primary", eventId, notifyGuests },
+  deps = {}
 ) {
-  const calendar = getCalendar(auth);
+  const calendar = deps.calendar || getCalendar(auth);
 
   await calendar.events.delete({
     calendarId,
     eventId,
+    sendUpdates: sendUpdates(notifyGuests),
   });
 
   return {
