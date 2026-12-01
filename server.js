@@ -12,6 +12,8 @@ const path = require("path");
 const { searchEmails, getEmail, createDraft, sendEmail, listDrafts, deleteDraft, updateDraft, sendDraft, listLabels, createLabel, labelEmail, replyToEmail, downloadAttachment } = require("./services/gmail");
 const { listEvents, searchEvents, createEvent, updateEvent, deleteEvent } = require("./services/calendar");
 const { createDocument, getDocument, updateDocument, replaceDocumentText, appendToDocument } = require("./services/docs");
+const { createSpreadsheet, getSpreadsheet, readRange, writeRange, appendRows, clearRange, addSheet } = require("./services/sheets");
+const { shareCalendar, listCalendarAcl, shareFile, shareFileWithLink, listFilePermissions, CALENDAR_ROLES, DRIVE_ROLES, LINK_ROLES } = require("./services/sharing");
 const {
   authenticate,
   listAccounts,
@@ -686,6 +688,179 @@ async function main() {
     },
 
     {
+      name: "create_spreadsheet",
+      description: "Create a new Google Sheets spreadsheet.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          account: accountProperty(),
+          title: {
+            type: "string",
+            description: "Title of the new spreadsheet.",
+          },
+          sheetTitles: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Optional tab names to create. Defaults to a single 'Sheet1'.",
+          },
+        },
+        required: ["account", "title"],
+      },
+    },
+
+    {
+      name: "get_spreadsheet",
+      description:
+        "Get a spreadsheet's title, URL and the name, ID and size of every tab in it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          account: accountProperty(),
+          spreadsheetId: {
+            type: "string",
+            description: "Google Sheets spreadsheet ID.",
+          },
+        },
+        required: ["account", "spreadsheetId"],
+      },
+    },
+
+    {
+      name: "read_range",
+      description:
+        "Read cell values from a spreadsheet range in A1 notation, for example 'Sheet1!A1:D20'.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          account: accountProperty(),
+          spreadsheetId: {
+            type: "string",
+            description: "Google Sheets spreadsheet ID.",
+          },
+          range: {
+            type: "string",
+            description:
+              "A1 notation range. A bare tab name such as 'Sheet1' reads every populated cell.",
+          },
+        },
+        required: ["account", "spreadsheetId", "range"],
+      },
+    },
+
+    {
+      name: "write_range",
+      description:
+        "Overwrite cell values in a spreadsheet range. Replaces whatever is already in that range.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          account: accountProperty(),
+          spreadsheetId: {
+            type: "string",
+            description: "Google Sheets spreadsheet ID.",
+          },
+          range: {
+            type: "string",
+            description: "A1 notation range to write into.",
+          },
+          values: {
+            type: "array",
+            items: {
+              type: "array",
+              items: { type: ["string", "number", "boolean", "null"] },
+            },
+            description: "Rows of cell values, outer array is rows.",
+          },
+          valueInputOption: {
+            type: "string",
+            enum: ["USER_ENTERED", "RAW"],
+            description:
+              "USER_ENTERED (default) parses formulas and numbers. RAW stores everything as literal text.",
+          },
+        },
+        required: ["account", "spreadsheetId", "range", "values"],
+      },
+    },
+
+    {
+      name: "append_rows",
+      description:
+        "Append rows to the end of the existing data in a sheet, without overwriting anything.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          account: accountProperty(),
+          spreadsheetId: {
+            type: "string",
+            description: "Google Sheets spreadsheet ID.",
+          },
+          range: {
+            type: "string",
+            description:
+              "Target range or bare tab name, for example 'Sheet1'. Rows land after the last populated row.",
+          },
+          values: {
+            type: "array",
+            items: {
+              type: "array",
+              items: { type: ["string", "number", "boolean", "null"] },
+            },
+            description: "Rows of cell values to append.",
+          },
+          valueInputOption: {
+            type: "string",
+            enum: ["USER_ENTERED", "RAW"],
+            description:
+              "USER_ENTERED (default) parses formulas and numbers. RAW stores everything as literal text.",
+          },
+        },
+        required: ["account", "spreadsheetId", "range", "values"],
+      },
+    },
+
+    {
+      name: "clear_range",
+      description:
+        "Clear the values in a spreadsheet range, leaving formatting intact.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          account: accountProperty(),
+          spreadsheetId: {
+            type: "string",
+            description: "Google Sheets spreadsheet ID.",
+          },
+          range: {
+            type: "string",
+            description: "A1 notation range to clear.",
+          },
+        },
+        required: ["account", "spreadsheetId", "range"],
+      },
+    },
+
+    {
+      name: "add_sheet",
+      description: "Add a new tab to an existing spreadsheet.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          account: accountProperty(),
+          spreadsheetId: {
+            type: "string",
+            description: "Google Sheets spreadsheet ID.",
+          },
+          title: {
+            type: "string",
+            description: "Name for the new tab.",
+          },
+        },
+        required: ["account", "spreadsheetId", "title"],
+      },
+    },
+
+    {
           name: "delete_event",
         description:
           "Delete an existing Google Calendar event.",
@@ -1300,6 +1475,128 @@ async function main() {
             required: ["account", "fileId"],
           },
         },
+
+        {
+          name: "share_calendar",
+          description:
+            "Grant another Google account access to a calendar. Use role " +
+            "'reader' to expose full event details; 'freeBusyReader' only " +
+            "shows busy/free blocks with no titles or attendees.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              account: accountProperty(),
+              calendarId: {
+                type: "string",
+                description: "Calendar to share. Defaults to primary.",
+              },
+              email: {
+                type: "string",
+                description: "Email address to grant access to.",
+              },
+              role: {
+                type: "string",
+                description: "Access level to grant. Defaults to reader.",
+                enum: CALENDAR_ROLES,
+              },
+              sendNotifications: {
+                type: "boolean",
+                description: "Email the grantee. Defaults to true.",
+              },
+            },
+            required: ["account", "email"],
+          },
+        },
+
+        {
+          name: "list_calendar_acl",
+          description:
+            "List who currently has access to a calendar, and at what role.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              account: accountProperty(),
+              calendarId: {
+                type: "string",
+                description: "Calendar to inspect. Defaults to primary.",
+              },
+            },
+            required: ["account"],
+          },
+        },
+
+        {
+          name: "share_file",
+          description:
+            "Grant another Google account access to a Drive file or folder. " +
+            "Sharing a folder cascades to everything inside it.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              account: accountProperty(),
+              fileId: {
+                type: "string",
+              },
+              email: {
+                type: "string",
+                description: "Email address to grant access to.",
+              },
+              role: {
+                type: "string",
+                description: "Access level to grant. Defaults to reader.",
+                enum: DRIVE_ROLES,
+              },
+              sendNotificationEmail: {
+                type: "boolean",
+                description:
+                  "Email the grantee. Defaults to false, which is what you " +
+                  "want when wiring up your own accounts.",
+              },
+            },
+            required: ["account", "fileId", "email"],
+          },
+        },
+
+        {
+          name: "share_file_link",
+          description:
+            "Turn on 'Anyone with the link' access for a Drive file and " +
+            "return the link. Use this by default when a doc is being sent " +
+            "to someone as a link (WhatsApp, Slack, email), so it opens " +
+            "whichever Google account they are signed into. Link only, not " +
+            "searchable. Reader or commenter only.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              account: accountProperty(),
+              fileId: {
+                type: "string",
+              },
+              role: {
+                type: "string",
+                description: "Access level for link holders. Defaults to reader.",
+                enum: LINK_ROLES,
+              },
+            },
+            required: ["account", "fileId"],
+          },
+        },
+
+        {
+          name: "list_file_permissions",
+          description:
+            "List who currently has access to a Drive file or folder.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              account: accountProperty(),
+              fileId: {
+                type: "string",
+              },
+            },
+            required: ["account", "fileId"],
+          },
+        },
       ],
     })
   );
@@ -1776,6 +2073,215 @@ async function main() {
             {
               type: "text",
               text: JSON.stringify(document, null, 2),
+            },
+          ],
+        };
+      }
+
+      if (name === "create_spreadsheet") {
+        const result = await createSpreadsheet(
+          await getAuth(args.account),
+          {
+            title: args.title,
+            sheetTitles: args.sheetTitles,
+          }
+        );
+
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(result, null, 2) },
+          ],
+        };
+      }
+
+      if (name === "get_spreadsheet") {
+        const result = await getSpreadsheet(
+          await getAuth(args.account),
+          {
+            spreadsheetId: args.spreadsheetId,
+          }
+        );
+
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(result, null, 2) },
+          ],
+        };
+      }
+
+      if (name === "read_range") {
+        const result = await readRange(
+          await getAuth(args.account),
+          {
+            spreadsheetId: args.spreadsheetId,
+            range: args.range,
+          }
+        );
+
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(result, null, 2) },
+          ],
+        };
+      }
+
+      if (name === "write_range") {
+        const result = await writeRange(
+          await getAuth(args.account),
+          {
+            spreadsheetId: args.spreadsheetId,
+            range: args.range,
+            values: args.values,
+            valueInputOption: args.valueInputOption,
+          }
+        );
+
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(result, null, 2) },
+          ],
+        };
+      }
+
+      if (name === "append_rows") {
+        const result = await appendRows(
+          await getAuth(args.account),
+          {
+            spreadsheetId: args.spreadsheetId,
+            range: args.range,
+            values: args.values,
+            valueInputOption: args.valueInputOption,
+          }
+        );
+
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(result, null, 2) },
+          ],
+        };
+      }
+
+      if (name === "clear_range") {
+        const result = await clearRange(
+          await getAuth(args.account),
+          {
+            spreadsheetId: args.spreadsheetId,
+            range: args.range,
+          }
+        );
+
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(result, null, 2) },
+          ],
+        };
+      }
+
+      if (name === "add_sheet") {
+        const result = await addSheet(
+          await getAuth(args.account),
+          {
+            spreadsheetId: args.spreadsheetId,
+            title: args.title,
+          }
+        );
+
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(result, null, 2) },
+          ],
+        };
+      }
+
+      // SHARING
+      if (name === "share_calendar") {
+        const result = await shareCalendar(
+          await getAuth(args.account),
+          {
+            calendarId: args.calendarId,
+            email: args.email,
+            role: args.role,
+            sendNotifications: args.sendNotifications,
+          }
+        );
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Calendar shared: ` + JSON.stringify(result, null, 2),
+            },
+          ],
+        };
+      }
+
+      if (name === "list_calendar_acl") {
+        const rules = await listCalendarAcl(
+          await getAuth(args.account),
+          { calendarId: args.calendarId }
+        );
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(rules, null, 2),
+            },
+          ],
+        };
+      }
+
+      if (name === "share_file") {
+        const result = await shareFile(
+          await getAuth(args.account),
+          {
+            fileId: args.fileId,
+            email: args.email,
+            role: args.role,
+            sendNotificationEmail: args.sendNotificationEmail,
+          }
+        );
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: `File shared: ` + JSON.stringify(result, null, 2),
+            },
+          ],
+        };
+      }
+
+      if (name === "share_file_link") {
+        const result = await shareFileWithLink(
+          await getAuth(args.account),
+          {
+            fileId: args.fileId,
+            role: args.role,
+          }
+        );
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Link sharing on: ` + JSON.stringify(result, null, 2),
+            },
+          ],
+        };
+      }
+
+      if (name === "list_file_permissions") {
+        const permissions = await listFilePermissions(
+          await getAuth(args.account),
+          { fileId: args.fileId }
+        );
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(permissions, null, 2),
             },
           ],
         };
